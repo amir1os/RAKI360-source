@@ -1,0 +1,40 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>
+  <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE"/>
+  <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="29"/>
+  <uses-permission android:name="android.permission.INTERNET"/>
+  <uses-permission android:name="android.permission.VIBRATE"/>
+  <uses-feature android:glEsVersion="0x00020000" android:required="true"/>
+  <uses-feature android:name="android.hardware.vulkan.version" android:required="false" android:version="0x401000"/>
+  <!-- physical controllers (PS4 / PS5 and others) over Bluetooth or USB -->
+  <uses-feature android:name="android.hardware.gamepad" android:required="false"/>
+  <uses-feature android:name="android.hardware.bluetooth" android:required="false"/>
+  <uses-feature android:name="android.hardware.usb.host" android:required="false"/>
+  <queries><intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent></queries>
+  <application android:extractNativeLibs="true" android:requestLegacyExternalStorage="true" android:label="RAKI 360" android:icon="@drawable/icon" android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen">
+    <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask"
+      android:screenOrientation="sensorLandscape" android:configChanges="orientation|screenSize|keyboardHidden|keyboard|navigation">
+      <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+      <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.HOME"/><category android:name="android.intent.category.DEFAULT"/></intent-filter>
+    </activity>
+    <activity android:name=".GameActivity" android:process=":game" android:screenOrientation="sensorLandscape"
+      android:configChanges="orientation|screenSize|keyboardHidden|keyboard|navigation"/>
+    <!-- Wii U games: the embedded Cemu core draws into RAKI's own screen (own process, freed on exit) -->
+    <activity android:name=".WiiUGameActivity" android:process=":wiiu" android:exported="false"
+      android:screenOrientation="sensorLandscape" android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen"
+      android:configChanges="orientation|screenSize|keyboardHidden|keyboard|navigation|smallestScreenSize|screenLayout|density"/>
+    <!-- Wii games: the embedded Dolphin core draws into RAKI's own screen (own process, freed on exit) -->
+    <activity android:name=".WiiGameActivity" android:process=":wii" android:exported="false"
+      android:screenOrientation="sensorLandscape" android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen"
+      android:configChanges="orientation|screenSize|keyboardHidden|keyboard|navigation|smallestScreenSize|screenLayout|density"/>
+    <!-- PS Vita games: the embedded Vita3K core draws into RAKI's own screen (own process, freed on exit) -->
+    <activity android:name="org.vita3k.emulator.Emulator" android:process=":vita" android:exported="false"
+      android:screenOrientation="sensorLandscape" android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen"
+      android:configChanges="orientation|screenSize|keyboardHidden|keyboard|navigation|smallestScreenSize|screenLayout|density"/>
+    <activity android:name=".VitaToolActivity" android:process=":vita" android:exported="false"
+      android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen"/>
+    <activity android:name=".PinActivity" android:exported="true">
+      <intent-filter><action android:name="android.content.pm.action.CONFIRM_PIN_SHORTCUT"/></intent-filter>
+    </activity>
+  </application>
+</manifest>

@@ -1,0 +1,144 @@
+plugins { id 'com.android.application'; id 'org.jetbrains.kotlin.android' }
+android {
+    namespace 'com.raki.launcher'
+    compileSdk 35
+    packaging { jniLibs { useLegacyPackaging true; pickFirsts += ['**/libc++_shared.so'] } }
+    signingConfigs { debug { storeFile file('raki.keystore'); storePassword 'android'; keyAlias 'raki'; keyPassword 'android' } }
+    defaultConfig { applicationId 'com.raki.launcher'; minSdk 26; targetSdk 34; versionCode 2; versionName '1.1'; ndk { abiFilters 'arm64-v8a' } }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    kotlinOptions { jvmTarget = '17' }
+}
+
+dependencies {
+    implementation 'com.github.swordfish90:libretrodroid:0.13.2'
+    implementation 'androidx.activity:activity-ktx:1.9.3'
+    implementation 'androidx.lifecycle:lifecycle-runtime-ktx:2.8.7'
+    implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1'
+}
+
+// downloads the PPSSPP core and its data files while building
+tasks.register('fetchPsp') {
+    doLast {
+        def grab = { String url, String name ->
+            def f = new File(buildDir, name); f.parentFile.mkdirs()
+            new URL(url).withInputStream { i -> f.withOutputStream { it << i } }
+            f
+        }
+        def core = grab('https://buildbot.libretro.com/nightly/android/latest/arm64-v8a/ppsspp_libretro_android.so.zip', 'core.zip')
+        copy { from zipTree(core); into 'src/main/jniLibs/arm64-v8a'; rename { 'libppsspp.so' } }
+        def data = grab('https://buildbot.libretro.com/assets/system/PPSSPP.zip', 'ppsspp.zip')
+        copy { from zipTree(data); into new File(buildDir, 'sys') }
+        def atlas = fileTree(new File(buildDir, 'sys')).find { it.name == 'ppge_atlas.zim' }
+        if (atlas == null) throw new GradleException('PPSSPP data files not found')
+        copy { from atlas.parentFile; into 'src/main/assets/PPSSPP' }
+    }
+}
+tasks.register('fetchWii') {
+    doLast {
+        def core = new File(buildDir, 'dolphin.zip')
+        if (!core.exists() || core.length() < 100000) {
+            new URL('https://buildbot.libretro.com/nightly/android/latest/arm64-v8a/dolphin_libretro_android.so.zip')
+                .withInputStream { i -> core.parentFile.mkdirs(); core.withOutputStream { it << i } }
+        }
+        copy { from zipTree(core); into 'src/main/jniLibs/arm64-v8a'; rename { 'libdolphin.so' } }
+        def sys = new File(buildDir, 'dolphin-sys.zip')
+        if (!sys.exists() || sys.length() < 100000) {
+            new URL('https://buildbot.libretro.com/assets/system/Dolphin.zip')
+                .withInputStream { i -> sys.parentFile.mkdirs(); sys.withOutputStream { it << i } }
+        }
+        copy { from zipTree(sys); into 'src/main/assets/wii' }
+    }
+}
+preBuild.dependsOn 'fetchPsp', 'fetchWii'
+
+// downloads the Cemu Android core (native libraries + data files) from the official release while building.
+// The files are only needed in the APK; they are not part of the raki.zip source archive.
+tasks.register('fetchCemu') {
+    doLast {
+        def base = 'https://github.com/SapphireRhodonite/Cemu/releases/download/0.5.2/'
+        def apk = new File(buildDir, 'cemu.apk')
+        if (!apk.exists() || apk.length() < 1000000) {
+            def conn = new URL(base + 'Cemu.DualScreen.0.5.2.apk').openConnection()
+            conn.connectTimeout = 30000
+            conn.readTimeout = 180000
+            apk.parentFile.mkdirs()
+            def input = conn.inputStream
+            def output = new FileOutputStream(apk)
+            try { output << input } finally { input.close(); output.close() }
+        }
+        def zip = new java.util.zip.ZipFile(apk)
+        try {
+            def jniDir = file('src/main/jniLibs/arm64-v8a')
+            def found = false
+            zip.entries().each { e ->
+                if (!e.directory && e.name.startsWith('lib/arm64-v8a/') && e.name.endsWith('.so')) {
+                    def out = new File(jniDir, e.name.substring('lib/arm64-v8a/'.length()))
+                    out.parentFile.mkdirs()
+                    def input = zip.getInputStream(e)
+                    def output = new FileOutputStream(out)
+                    try { output << input } finally { input.close(); output.close() }
+                    if (out.name == 'libCemuAndroid.so') found = true
+                }
+            }
+            if (!found) throw new GradleException('Cemu library not found in the release')
+            def dest = file('src/main/assets/cemu')
+            dest.deleteDir()
+            dest.mkdirs()
+            zip.entries().each { e ->
+                def name = e.name
+                if (!e.directory && name.startsWith('assets/') &&
+                        (name.startsWith('assets/gameProfiles/') || name.startsWith('assets/resources/') || name == 'assets/hash.txt')) {
+                    def out = new File(dest, name.substring('assets/'.length()))
+                    out.parentFile.mkdirs()
+                    def input = zip.getInputStream(e)
+                    def output = new FileOutputStream(out)
+                    try { output << input } finally { input.close(); output.close() }
+                }
+            }
+            if (!new File(dest, 'hash.txt').isFile()) throw new GradleException('Cemu data files not found in the release APK')
+        } finally { zip.close() }
+    }
+}
+preBuild.dependsOn 'fetchCemu'
+
+// downloads the Vita3K Android core (native library + built-in shaders) from the official release while building.
+// The files are only needed in the APK; they are not part of the raki.zip source archive.
+tasks.register('fetchVita') {
+    doLast {
+        def apk = new File(buildDir, 'vita3k.apk')
+        if (!apk.exists() || apk.length() < 1000000) {
+            def conn = new URL('https://github.com/Vita3K/Vita3K-builds/releases/download/4723/vita3k-4723-609253eb6-android.apk').openConnection()
+            conn.connectTimeout = 30000
+            conn.readTimeout = 240000
+            apk.parentFile.mkdirs()
+            def input = conn.inputStream
+            def output = new FileOutputStream(apk)
+            try { output << input } finally { input.close(); output.close() }
+        }
+        def zip = new java.util.zip.ZipFile(apk)
+        try {
+            def so = zip.getEntry('lib/arm64-v8a/libVita3K.so')
+            if (so == null) throw new GradleException('Vita3K library not found in the release APK')
+            def outSo = file('src/main/jniLibs/arm64-v8a/libVita3K.so')
+            outSo.parentFile.mkdirs()
+            def input = zip.getInputStream(so)
+            def output = new FileOutputStream(outSo)
+            try { output << input } finally { input.close(); output.close() }
+            def dest = file('src/main/assets/shaders-builtin')
+            dest.deleteDir()
+            dest.mkdirs()
+            zip.entries().each { e ->
+                if (!e.directory && e.name.startsWith('assets/shaders-builtin/')) {
+                    def out = new File(dest, e.name.substring('assets/shaders-builtin/'.length()))
+                    out.parentFile.mkdirs()
+                    def i = zip.getInputStream(e)
+                    def o = new FileOutputStream(out)
+                    try { o << i } finally { i.close(); o.close() }
+                }
+            }
+            if (!new File(dest, 'vulkan/render_main.frag.spv').isFile()) throw new GradleException('Vita3K shader files not found in the release APK')
+        } finally { zip.close() }
+    }
+}
+preBuild.dependsOn 'fetchVita'
+
