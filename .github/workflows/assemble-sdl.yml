@@ -1,0 +1,28 @@
+name: Assemble SDLActivity
+
+on:
+  push:
+    paths:
+      - 'sdl_parts/**'
+
+permissions:
+  contents: write
+
+jobs:
+  assemble:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Join parts
+        run: |
+          set -e
+          if [ -f sdl_parts/part3 ]; then
+            mkdir -p src/app/src/main/java/org/libsdl/app
+            cat sdl_parts/part0 sdl_parts/part1 sdl_parts/part2 sdl_parts/part3 > src/app/src/main/java/org/libsdl/app/SDLActivity.java
+            rm -rf sdl_parts
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add -A
+            git commit -m "Assemble SDLActivity.java from parts"
+            git push
+          fi
